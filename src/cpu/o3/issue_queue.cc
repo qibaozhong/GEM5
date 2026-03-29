@@ -7,6 +7,7 @@
 #include <queue>
 #include <stack>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 #include "base/logging.hh"
@@ -118,20 +119,18 @@ PAgeSelector::select(ReadyQue::iterator begin, int portid)
         // first one is oldest
         return begin;
     } else {
-        // TODO: speed the searching up
+        // Pre-compute the set of groups already claimed by instructions in
+        // selectQ.  This reduces the inner check from O(|selectQ|) to O(1),
+        // turning the overall search from O(n*m) to O(n+m).
+        std::unordered_set<int> usedGroups;
+        usedGroups.reserve(iqselectQ->size());
+        for (const auto& item : *iqselectQ) {
+            usedGroups.insert(item.second->iqtag % numInstperGroup);
+        }
+
         for (auto it = begin; it != end; it++) {
-            auto& inst = *it;
-
-            bool no_group_conflict = true;
-            for (auto sit = iqselectQ->begin(); sit != iqselectQ->end(); sit++) {
-                // check group conflict
-                if ((inst->iqtag % numInstperGroup) == (sit->second->iqtag % numInstperGroup)) {
-                    no_group_conflict = false;
-                    break;
-                }
-            }
-
-            if (no_group_conflict) {
+            // check group conflict with O(1) hash lookup
+            if (usedGroups.count((*it)->iqtag % numInstperGroup) == 0) {
                 return it;
             }
         }
