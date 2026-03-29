@@ -185,34 +185,44 @@ class KunminghuScheduler(Scheduler):
                 port.rp.clear()
 
 class KMHV3Scheduler(Scheduler):
+    # RTL bottleneck: each integer IQ in XiangShan Kunminghu-v3 is implemented
+    # as SRAM where each row holds piece=2 entries (one "group").  Only one
+    # entry per row may be read in a single cycle (single-port SRAM bank
+    # conflict).  PAgeSelector(piece=2) assigns a physical slot (iqtag) to
+    # every dispatched instruction and ensures the selectQ never contains two
+    # instructions from the same group, accurately modeling this RTL constraint.
+    #
+    # RTL瓶颈：香山 IQ 以 SRAM 实现，每行包含 piece=2 个 entry（一个"组"）。
+    # 同一周期内只能从同一行读出一条指令（bank 冲突约束）。PAgeSelector 通过
+    # iqtag 追踪物理槽位，选指令时避免同组冲突，精确建模该 RTL 约束。
     __intIQs = [
-        IssueQue(name='intIQ0', inports=2, size=16, oports=[
+        IssueQue(name='intIQ0', inports=2, size=16, sel=PAgeSelector(piece=2), oports=[
             IssuePort(fu=[IntALU()],
                       rp=[IntRD(0, 0), IntRD(1, 0), IntWR(0, 0)]),
             IssuePort(fu=[IntBJU()],
                       rp=[IntRD(1, 1), IntRD(7, 2), IntWR(0, 1)])
         ]),
-        IssueQue(name='intIQ1', inports=2, size=16, oports=[
+        IssueQue(name='intIQ1', inports=2, size=16, sel=PAgeSelector(piece=2), oports=[
             IssuePort(fu=[IntALU()],
                       rp=[IntRD(2, 0), IntRD(3, 0), IntWR(1, 0)]),
             IssuePort(fu=[IntBRU()],
                       rp=[IntRD(3, 1), IntRD(9, 2), IntWR(1, 1)])
         ]),
-        IssueQue(name='intIQ2', inports=2, size=16, oports=[
+        IssueQue(name='intIQ2', inports=2, size=16, sel=PAgeSelector(piece=2), oports=[
             IssuePort(fu=[IntALU(), IntCvt()],
                       rp=[IntRD(4, 0), IntRD(5, 0), IntWR(2, 0)]),
             IssuePort(fu=[IntBRU()],
                       rp=[IntRD(5, 1), IntRD(11, 2), IntWR(2, 1)])
         ]),
-        IssueQue(name='intIQ3', inports=2, size=16, oports=[
+        IssueQue(name='intIQ3', inports=2, size=16, sel=PAgeSelector(piece=2), oports=[
             IssuePort(fu=[IntALU(), IntMult()],
                       rp=[IntRD(6, 0), IntRD(7, 1)]),
         ]),
-        IssueQue(name='intIQ4', inports=2, size=16, oports=[
+        IssueQue(name='intIQ4', inports=2, size=16, sel=PAgeSelector(piece=2), oports=[
             IssuePort(fu=[IntALU(), IntMult()],
                       rp=[IntRD(8, 0), IntRD(9, 1)]),
         ]),
-        IssueQue(name='intIQ5', inports=2, size=16, oports=[
+        IssueQue(name='intIQ5', inports=2, size=16, sel=PAgeSelector(piece=2), oports=[
             IssuePort(fu=[IntALU(), IntDiv(), IntMisc()],
                       rp=[IntRD(10, 0), IntRD(11, 1)])
         ]),

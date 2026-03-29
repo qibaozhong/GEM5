@@ -670,12 +670,16 @@ ROB::squash(InstSeqNum squash_num, ThreadID tid)
 
     squashedSeqNum[tid] = squash_num;
 
-    // TODO: find the number of instructions to squash and
-    // the number of uncommited instructions
+    // Count instructions to squash by scanning backward from the tail.
+    // Because instList is ordered oldest-first, all instructions with
+    // seqNum > squash_num are contiguous at the back, so we can stop as
+    // soon as we reach an instruction that will survive the squash.
     unsigned total_inst_to_squash = 0;
-    for (auto it = instList[tid].begin(); it != instList[tid].end(); ++it) {
+    for (auto it = instList[tid].rbegin(); it != instList[tid].rend(); ++it) {
         if ((*it)->seqNum > squash_num) {
             total_inst_to_squash++;
+        } else {
+            break;
         }
     }
     unsigned num_uncommited_inst = instList[tid].size() - total_inst_to_squash;

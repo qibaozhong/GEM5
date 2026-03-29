@@ -260,9 +260,11 @@ MBTB::fillStagePredictions(const std::vector<TickedBTBEntry>& entries,
     for (auto &e : entries) {
         assert(e.valid);
         if (e.isCond) {
-            // TODO: a performance bug here, mbtb should not update condTakens!
-
-            FillStageLoop(s) stagePreds[s].condTakens.push_back({e.pc, e.alwaysTaken || (e.ctr >= 0)});
+            // MBTB is responsible for target prediction only; direction
+            // predictions (condTakens) are provided by the TAGE component
+            // which overwrites condTakens with higher-accuracy predictions.
+            // Populating condTakens here is wasted work and may cause
+            // lower-quality BTB-counter predictions to briefly shadow TAGE.
 
         } else if (e.isIndirect) {
             // Set predicted target for indirect branches
