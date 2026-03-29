@@ -122,8 +122,12 @@ PAgeSelector::select(ReadyQue::iterator begin, int portid)
         // Pre-compute the set of groups already claimed by instructions in
         // selectQ.  This reduces the inner check from O(|selectQ|) to O(1),
         // turning the overall search from O(n*m) to O(n+m).
+        // Reserve up to numInstperGroup buckets: that is the maximum number of
+        // distinct group IDs (iqtag % numInstperGroup ∈ [0, numInstperGroup)),
+        // so we never allocate more than necessary even for large selectQs.
         std::unordered_set<int> usedGroups;
-        usedGroups.reserve(iqselectQ->size());
+        usedGroups.reserve(std::min(static_cast<int>(iqselectQ->size()),
+                                    numInstperGroup));
         for (const auto& item : *iqselectQ) {
             usedGroups.insert(item.second->iqtag % numInstperGroup);
         }
@@ -832,10 +836,20 @@ Scheduler::SchedulerStats::SchedulerStats(statistics::Group* parent)
 bool
 Scheduler::disp_policy::operator()(IssueQue* a, IssueQue* b) const
 {
-    // initNum smaller first
-    int p0 = *a->instNumClassify[disp_op];
-    int p1 = *b->instNumClassify[disp_op];
-    return p0 < p1;
+    // RTL bottleneck: when an IQ hosts multiple opClasses (e.g. intIQ5
+    // handles IntALU/IntDiv/IntMisc), sorting by a single-opClass counter
+    // (instNumClassify) under-estimates real pressure.  If the IQ is full
+    // of slow IntDiv instructions the per-opClass IntALU count is 0, so
+    // the old comparator would keep dispatching more ALU ops into an
+    // already-congested IQ, causing an avoidable IQ-Full dispatch stall.
+    // Sorting by instNum (total IQ occupancy) ensures dispatch always
+    // targets the least-loaded IQ, matching RTL behavior.
+    //
+    // RTL瓶颈：当 IQ 承载多种 opClass（如 intIQ5 支持 IntALU/IntDiv/IntMisc）
+    // 时，仅按单一 opClass 计数排序会低估 IQ 真实压力，导致向已积压慢指令
+    // 的 IQ 持续派遣，产生额外的 IQ Full 停顿周期。改用 instNum 排序可准确
+    // 反映 RTL 中 IQ 入口的实际负载，减少派遣不均衡引起的流水线停顿。
+    return a->instNum < b->instNum;
 }
 
 Scheduler::Scheduler(const SchedulerParams& params)
